@@ -1,0 +1,29 @@
+[package]
+name = "zkpay-campus"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+description = "Local simulated USSD/SMS payment verification prototype"
+license = "MIT"
+
+[lib]
+name = "zkpay"
+path = "src/lib.rs"
+
+[[bin]]
+name = "zkpay-local"
+path = "src/main.rs"
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+ed25519-dalek = "2"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite"] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+
+[dev-dependencies]
+tempfile = "3"

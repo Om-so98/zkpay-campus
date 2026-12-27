@@ -1,0 +1,6 @@
+/target/
+/zkpay-local.sqlite3
+/zkpay-local.sqlite3-shm
+/zkpay-local.sqlite3-wal
+/zkpay-trusted-keys.json
+/zkpay-demo-presentation.json
