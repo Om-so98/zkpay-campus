@@ -39,3 +39,7 @@ The hardest technical problem in this system — and the one most relevant to th
 | Relay backend | Node.js or Rust |
 
 ## Repository structure
+
+## Prototype
+
+A simulated [receipt verification prototype](docs/PROTOTYPE.md), separate from the Zcash wallet proposal. No Zcash integration or real zero-knowledge proofs.
