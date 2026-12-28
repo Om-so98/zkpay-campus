@@ -2,87 +2,85 @@
 
 **Verify payment evidence. Share cryptographically verifiable receipts with less disclosure.**
 
-ZKPay is a privacy-conscious payment verification and receipt project for ordinary individuals and consumers. It aims to help people independently check authenticated payment evidence and share receipts without exposing unrelated payment information.
+ZKPay is a privacy-conscious payment verification and receipt project for ordinary people. It aims to help users check authenticated payment evidence and share the facts a recipient needs without exposing unrelated payment information.
 
-> **Status: local prototype.** The repository contains a Rust simulation of payment verification, signed receipts, a USSD session state machine, mock SMS notifications, and a selective-disclosure verifier. It is not a production payment-verification service. No real payment rails, telecom gateways, SMS delivery, Zcash, blockchain, or zero-knowledge proofs are connected.
+> **Development status: local prototype.** This repository contains Rust code using simulated payment-provider evidence, signed receipts, an in-process USSD session state machine, a mock SMS adapter, and a selective-disclosure verifier. It is not a production payment-verification service. There are no real payment rails, telecom gateways, SMS delivery, Zcash integration, blockchain use, or zero-knowledge proofs.
 
-## Why ZKPay
+## The problem
 
-Payment confirmations can be hard to verify independently. SMS messages and screenshots can be forged, while ordinary receipts may reveal more personal or payment information than a recipient needs. People need a way to check that a payment claim came from a trusted source and to share only the facts needed for a particular purpose.
+Payment confirmations can be difficult to check independently. SMS messages and screenshots can be forged, while sharing an ordinary receipt may disclose more personal or payment information than necessary. Users need ways to establish that a payment claim came from a trusted source and to share only the details needed for a particular purpose.
 
-ZKPay's trust model starts with authenticated payment-provider evidence. A user-submitted SMS or screenshot is not accepted as proof that a payment happened. SMS can notify a user, but receipt verification must work independently of SMS delivery.
+ZKPay treats authenticated provider evidence as the source of a payment claim. A user-submitted SMS or screenshot is never authoritative evidence. SMS can notify a user, but cryptographic receipt verification must be independent of SMS delivery.
 
-## Product goals and boundaries
+## Product boundaries
 
-ZKPay aims to:
+ZKPay does not hold, transfer, or custody money and does not initiate payments. It is not a bank, wallet, exchange, payment processor, or money-moving payment gateway. A payment claim must originate from authenticated evidence supplied by a supported payment provider.
 
-- Validate authenticated payment events and reject replays.
-- Issue signed receipts that can be checked independently.
-- Provide an interactive USSD experience and SMS notifications through approved integrations when available.
-- Minimize disclosure of unrelated payment information.
-
-ZKPay does **not** hold, transfer, or custody money and does not initiate payments. It is not a bank, wallet, exchange, payment processor, or money-moving payment gateway. Any payment claim must come from authenticated evidence provided by a supported payment provider.
-
-## How the receipt trust model works
+## How ZKPay works
 
 1. A payment provider supplies an authenticated event.
-2. ZKPay validates required fields, amount, currency, timestamp, and successful status, and rejects duplicate provider references.
-3. ZKPay creates a receipt and signs it with Ed25519. SHA-256 identifies receipt data and commits to fields; a hash alone does not prove a payment.
-4. A verifier checks the trusted issuer key and receipt signature. The current selective presentation also checks disclosed field values against salted commitments.
-5. A later zero-knowledge proof system could let a user prove selected facts while hiding unrelated values. The current salted commitments are **not** zero-knowledge proofs.
+2. ZKPay validates required fields, amount, currency, timestamp, and successful status, and rejects duplicate provider transaction references.
+3. ZKPay creates and signs a receipt with Ed25519. SHA-256 identifies receipt data and commits to selective fields; a hash by itself is not proof that a payment happened.
+4. A verifier checks the receipt or commitment-list signature using a trusted issuer public key. The selective verifier also checks disclosed values and salts against their commitments.
+5. Future zero-knowledge proofs may allow users to prove selected payment facts while hiding unrelated values. The current salted-hash and signature design is **not** a zero-knowledge proof.
 
-## USSD and SMS experience
+## USSD and SMS
 
-### USSD: interactive interface
+### USSD: interactive menus
 
-USSD is intended to work through a phone's dialer, using numbered menus to check a latest payment, retrieve a receipt, and verify a reference. The code currently has an in-process session state machine with those menu labels, invalid-input handling, session expiry, and payer-bound receipt lookup. The `Verify reference` menu currently follows the same lookup path as receipt retrieval; it does not independently verify the receipt signature inside the USSD handler. It uses the placeholder `*XXX#`; no shortcode has been registered.
+USSD is intended to work through a phone's dialer with numbered menus. The in-process `UssdService` currently offers:
 
-Back navigation and a full cancel flow are not implemented. The current code is a service-level simulation, not a phone-like dial screen or a telecom integration.
+1. Check latest payment.
+2. Retrieve a receipt by reference.
+3. Verify a reference.
+4. Exit.
 
-### SMS: notification interface
+The service handles invalid input, expires sessions, bounds session/input counts, and scopes receipt lookup to the session's user identifier. The menu's “Verify a reference” option currently uses the same lookup path as retrieval; it does not independently verify the receipt signature within the USSD handler. There is no back navigation, distinct cancel flow, registered shortcode, or telecom callback integration. `*XXX#` is only a placeholder.
 
-SMS is a notification channel, not authoritative payment evidence and not an end-to-end encrypted channel. The mock adapter formats a successful-payment notification with a receipt reference, time, amount, currency, recipient, and status. It stores messages in memory and sends no real SMS. The current template does not yet include retrieval instructions.
+### SMS: notifications only
+
+The SMS mock formats a successful-payment notification with a receipt reference, time, amount, currency, recipient, and status. It stores messages in memory; it does not send SMS. The current template does not include instructions for retrieving or verifying the receipt.
+
+SMS is not end-to-end encrypted and is not authoritative payment evidence. A person with access to a phone may see its messages. ZKPay cannot guarantee privacy in every circumstance or prevent coercion.
 
 ## Local USSD/SMS simulator
 
-The local tools are a development and learning environment, not a real telecom integration. Today the CLI can run a one-shot payment-to-receipt scenario and print a simulated USSD response. The `UssdService` and `MockSms` can be exercised from Rust code and tests, but there is no simplified mobile-phone UI, SMS inbox, or interactive multi-user simulator yet.
+The current local tools are a development simulator, not a phone-like mobile simulator or real telecom integration. The no-argument CLI runs a one-shot fictional payment-to-receipt scenario and prints a simulated USSD response. `UssdService` and `MockSms` can also be called from Rust code and tests.
 
-The planned simulator will provide a simulated dial screen, numbered USSD menus, back/cancel/timeout behavior, an SMS inbox, multiple fictional users and payments, and scenarios for successful, pending, failed, invalid-reference, and malicious-input cases. None of these scenarios will make real payments, send real SMS, or require a registered shortcode.
+A fuller local simulator is planned with a simulated dial screen, interactive menus, back/cancel/timeout behavior, an SMS inbox, multiple fictional users and payment records, and successful, failed, pending, invalid-reference, and malicious-input scenarios. The current payment event validator accepts successful events only; failed and pending cases are not currently browsable scenarios. The simulator will not make real payments, send real SMS, or require a shortcode.
 
-## Verified implementation status
+## Development status
 
 ### Implemented
 
-- Rust payment models and a `PaymentProvider` trait with a local simulated provider that authenticates events using Ed25519.
-- Event validation, successful-payment checks, and SQLite uniqueness protection for provider transaction references.
-- Full receipt generation, SHA-256 receipt identifiers, Ed25519 signatures, and receipt signature verification.
-- Selective receipt presentations: each committed field gets a 16-byte salt from the Unix OS random source; presentations carry all commitments and reveal only chosen field values and salts.
-- A strict verifier CLI that reads trusted public keys from local `zkpay-trusted-keys.json` configuration, requires amount, currency, recipient, timestamp, status, and transaction ID, and records accepted transaction IDs in SQLite to reject reuse.
-- A local `demo` command that writes a selective presentation and its matching public key file, refuses to overwrite existing files, and does not write the generated issuer private key.
-- A SQLite-backed store, an in-process USSD state machine, and an in-memory mock SMS adapter.
-- Rust unit tests for provider and receipt tampering, signature and field validation, replay, session isolation, persistence, SMS sanitization, and selective disclosure.
+- Rust payment-event models and a `PaymentProvider` trait with a local simulated provider that authenticates event fields using Ed25519.
+- Payment validation and SQLite uniqueness protection for provider transaction references.
+- Full receipt creation, SHA-256 receipt IDs, Ed25519 signatures, and receipt-signature verification.
+- Selective presentations with one 16-byte salt per committed field, generated from `/dev/urandom` on Unix. A presentation carries all commitments but only chosen field names, values, and salts.
+- A verifier CLI that reads trusted public keys from local `zkpay-trusted-keys.json` configuration, requires amount, currency, recipient, timestamp, status, and transaction ID, and stores accepted transaction IDs in SQLite to reject reuse.
+- A `demo` command that issues a simulated payment receipt, writes a presentation revealing only the required fields, and writes its matching public key. It refuses to overwrite either file and does not write the generated issuer private key.
+- A SQLite-backed store, an in-process USSD state machine, an in-memory mock SMS adapter, and Rust tests for authentication, tampering, replay, privacy, sessions, persistence, and SMS handling.
 
-The selective salt and issuer-key generation use `/dev/urandom` on Unix. Salt/key generation reports an error on non-Unix platforms. The basic no-argument CLI simulation uses fixed demo signing seeds; those are not production credentials.
+Selective salt and demo issuer-key generation use the Unix OS random source. They fail closed on non-Unix platforms. The no-argument simulation uses fixed demo signing seeds; these are not production credentials.
 
 ### In progress / partially implemented
 
-- USSD menus, timeout, input limits, latest-payment lookup, and receipt-reference lookup exist in-process. Back/cancel behavior, a phone-like interface, and telecom callback authentication do not.
-- The payment model includes pending and failed statuses, but current event validation and receipt issuance accept successful payments only. Pending/failed scenarios are part of the planned simulator, not the current CLI flow.
-- The SMS renderer and mock adapter exist. There is no inbox UI, delivery retry, or real SMS adapter.
-- SQLite persists payments and accepted verifier transaction IDs. USSD sessions and mock SMS messages remain in memory.
-- Security tests and threat-model notes exist, but they are not an independent security audit or a production assurance claim.
+- USSD latest-payment and receipt-reference lookup, timeout, and input/session limits are implemented in-process. There is no phone UI, separate back/cancel flow, or authenticated telecom callback layer.
+- The SMS template and mock adapter exist, but there is no inbox UI, delivery retry, or real SMS adapter.
+- Payments and accepted verifier transaction IDs persist in SQLite; USSD sessions and mock SMS messages remain in memory.
+- Security tests and threat-model documentation exist. They are not an independent security audit or production assurance.
 
 ### Planned
 
-- A local multi-user USSD/SMS phone simulator with fictional success, failure, pending, invalid-reference, and malicious-input scenarios.
-- More complete navigation and cancellation behavior in the USSD session flow.
-- Research and review of actual zero-knowledge selective-disclosure proofs. The current salted-hash approach reveals selected values directly to a verifier.
-- Authenticated provider webhooks and approved payment, USSD, and SMS gateway adapters, only after the necessary partner and operational approvals.
-- Production-grade signing-key custody and rotation, receipt revocation, durable notification retries, stronger operational rate limiting, and a formal security review.
+- A local multi-user USSD/SMS phone simulator with fictional success, failure, pending, invalid-reference, and malicious-input cases.
+- More complete USSD navigation and cancellation.
+- Research and review of actual zero-knowledge selective-disclosure proofs.
+- Authenticated provider webhooks and approved payment, USSD, and SMS gateway adapters.
+- Production key custody and rotation, receipt revocation, durable SMS retries, broader abuse controls, and independent security review.
 
 ## Architecture
 
-The current project is a Rust library and local CLI. Tokio provides async runtime support for SQLx/SQLite and the session API. Serde handles serialization. Ed25519 signs provider events and receipts; SHA-256 produces receipt IDs and field commitments.
+The current project is a Rust library and local CLI. Tokio supports asynchronous storage and session APIs; SQLx provides SQLite access; Serde handles serialization; Ed25519 signs provider events and receipts; SHA-256 creates receipt identifiers and field commitments.
 
 ```text
 Simulated payment provider
@@ -91,33 +89,39 @@ Simulated payment provider
 Authentication and event validation
         |
         v
-Signed receipt / selective field commitments
+Signed receipt and selective field commitments
         |
-        +------> SQLite receipt storage and replay guard
+        +------> SQLite records and replay guard
         +------> In-process USSD session API
-        +------> In-memory mock SMS adapter
+        +------> In-memory SMS mock
 ```
 
-There are no Axum routes or network endpoints in this checkout. Axum or another minimal HTTP layer may be evaluated when gateway callbacks are actually needed; it is not part of the current implementation. The local simulator and a future production backend are separate concerns: the simulator creates fictional events locally, while production adapters would need authenticated provider and telecom integrations.
+There are no Axum routes or network endpoints in this repository. A minimal HTTP layer may be considered if gateway callbacks are designed later. The local simulator and any future production backend are separate: the simulator creates fictional events locally, while production use would require authenticated provider evidence and approved telecom integrations.
 
 ## Security and privacy
 
-- **Evidence authentication:** the receipt issuer accepts payment-derived receipts only after provider-event verification. The provider in this prototype is local and simulated.
-- **Receipt integrity:** Ed25519 signatures detect changes to signed receipts and commitment lists. Verifiers use trusted public keys from local configuration, not keys supplied by a presentation.
-- **Replay protection:** SQLite rejects duplicate provider references and reused transaction IDs in the local verifier database.
-- **Session isolation:** USSD sessions are bound to the user identifier supplied by the caller. A future gateway must authenticate the subscriber before passing that identifier.
-- **Input and abuse controls:** the verifier bounds input size and field sizes; the USSD state machine bounds session count, input length, and session requests. Global subscriber/IP rate limiting is not implemented.
-- **Disclosure limits:** a selective presentation still reveals field names and all commitment hashes. Required amount, currency, recipient, time, status, and transaction ID are disclosed to its verifier. This is not anonymity or zero knowledge.
-- **Key and data handling:** demo keys are not production keys. SQLite data is not encrypted at rest, and key rotation/revocation is not implemented. The verifier's replay table stores transaction IDs only; the project does not log full SMS bodies.
-- **SMS exposure:** SMS is not end-to-end encrypted. A person with access to a phone may see its messages. ZKPay cannot guarantee privacy in every circumstance or prevent coercion.
+- Payment-derived receipt issuance requires verified provider evidence. The provider here is simulated and uses demo credentials.
+- Receipt and commitment-list signatures detect changes. Verifier trust keys come from local configuration, not from the presentation.
+- SQLite rejects duplicate provider references and reused verifier transaction IDs.
+- USSD sessions bind to a caller-supplied user ID; a future gateway must authenticate subscribers before supplying it.
+- Input sizes and session counts are bounded. There is no global subscriber or IP rate limiter.
+- Selective presentations expose field names and all commitment hashes. Amount, currency, recipient, timestamp, status, and transaction ID must be revealed to the verifier. This is not anonymity or zero knowledge.
+- SQLite data is not encrypted at rest. Key rotation and receipt revocation are not implemented. The verifier replay table stores transaction IDs only; the project does not log full SMS bodies.
+- User-submitted SMS and screenshots are not trusted evidence. SMS is not encrypted end to end.
 
-User-submitted SMS messages and screenshots are not trusted evidence. Real deployment requires authenticated payment-provider integrations and approved telecom/SMS integrations, secure credential handling, operational abuse controls, and independent review.
+Real deployment would require authenticated provider integrations, approved telecom/SMS integrations, secure credential handling, operational abuse controls, and independent review. This prototype makes no claim of absolute security or privacy.
 
-## Run the prototype
+## Setup, demo, and tests
 
 Prerequisites: Rust and Cargo. `Cargo.toml` declares Rust 1.94 or newer.
 
-Run the basic local payment, receipt, mock SMS, and USSD demonstration:
+Build/check the project:
+
+```bash
+cargo check
+```
+
+Run the basic payment, receipt, mock SMS, and USSD console scenario:
 
 ```bash
 cargo run
@@ -131,9 +135,9 @@ cargo run -- verify zkpay-demo-presentation.json
 cargo run -- verify zkpay-demo-presentation.json
 ```
 
-The first verification prints `VALID` and the required revealed fields. The second prints `INVALID: transaction ID already used` and exits nonzero. `demo` creates `zkpay-demo-presentation.json` and `zkpay-trusted-keys.json` in the current directory and refuses to overwrite either. The local SQLite database is `zkpay-local.sqlite3`. These generated files are covered by `.gitignore`.
+The first verification prints `VALID` and the revealed required fields. The second prints `INVALID: transaction ID already used` and exits nonzero. The demo creates `zkpay-demo-presentation.json` and `zkpay-trusted-keys.json` in the current directory and refuses to overwrite either. Verification creates or uses `zkpay-local.sqlite3`. These generated files are ignored by Git. Move or remove the demo files before issuing another presentation.
 
-Run the repository checks:
+Run formatting, lint, and tests:
 
 ```bash
 cargo fmt --check
@@ -144,14 +148,14 @@ cargo test
 ## Repository layout
 
 ```text
-src/main.rs       Local CLI demonstrations and verifier command
-src/payment.rs    Payment event models and simulated provider
+src/main.rs       Local demos and verifier CLI
+src/payment.rs    Payment-event models and simulated provider
 src/receipt.rs    Signed full receipts and verification
 src/selective.rs  Salted commitments, presentations, and verifier
-src/storage.rs    SQLite storage and replay protection
+src/storage.rs    SQLite persistence and replay protection
 src/ussd.rs       In-process USSD session state machine
 src/sms.rs        SMS template and mock adapter
-docs/             Architecture, threat model, security and selective-disclosure notes
+docs/             Architecture, security, threat-model, and selective-disclosure notes
 ```
 
 ## Roadmap
@@ -163,21 +167,11 @@ docs/             Architecture, threat model, security and selective-disclosure 
 | 3 | Signed receipt generation and verification | Implemented |
 | 4 | USSD session and menu simulation | Partially implemented; no phone UI, back, or cancel flow |
 | 5 | SMS notification simulation | Partially implemented; mock adapter only, no inbox or delivery service |
-| 6 | SQLite persistence and end-to-end integration | Partially implemented; core records and verifier replay IDs persist, sessions and mock SMS do not |
-| 7 | Security tests, documentation, and audit | Partially implemented; tests/docs exist, independent audit does not |
+| 6 | SQLite persistence and end-to-end integration | Partially implemented; core records and replay IDs persist, sessions and mock SMS do not |
+| 7 | Security tests, documentation, and audit | Partially implemented; tests and docs exist, independent audit does not |
 | 8 | Research zero-knowledge selective disclosure | Planned; current salted commitments are not zero-knowledge proofs |
 | 9 | Evaluate approved telecom and payment integrations | Planned |
 
-## Contributing
+## Historical proposal
 
-Contributions should keep payment evidence authenticated, preserve the local-only boundary unless an integration is explicitly designed, and include focused tests for security-sensitive changes. Do not submit real credentials, personal payment data, or live provider/SMS integrations. There is no `CONTRIBUTING.md` yet; open an issue or pull request with a clear description of the change and its validation.
-
-## Project history and license
-
-The repository includes an older ZKPay Campus/Zcash wallet proposal in an uploaded archive. It is historical material and does not describe this project's current product direction or implementation.
-
-`Cargo.toml` declares MIT metadata, but this checkout has no top-level `LICENSE` file. Confirm the intended license before distributing the project.
-
-## Earlier proposal
-
-The [Zcash wallet proposal](docs/ZCASH_WALLET_PROPOSAL.md) is kept for reference. This prototype has no Zcash integration.
+The [ZKPay Campus Zcash wallet proposal](docs/ZCASH_WALLET_PROPOSAL.md) is historical and non-authoritative for this product direction. This prototype has no Zcash integration.
